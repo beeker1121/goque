@@ -2,7 +2,9 @@ package goque
 
 import (
 	"fmt"
+	"io"
 	"os"
+	"path/filepath"
 	"testing"
 	"time"
 )
@@ -63,6 +65,34 @@ func TestPrefixQueueIncompatibleType(t *testing.T) {
 
 	if _, err = OpenPrefixQueue(file); err != ErrIncompatibleType {
 		t.Error("Expected priority queue to return ErrIncompatibleTypes when opening goquePriorityQueue")
+	}
+
+	// A failed open must not leave the database locked.
+	reopened, err := OpenPriorityQueue(file, ASC)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.Close()
+}
+
+func TestPrefixQueueTypeReadError(t *testing.T) {
+	file := fmt.Sprintf("test_db_%d", time.Now().UnixNano())
+	pq, err := OpenPrefixQueue(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pq.Drop()
+	if err := pq.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Truncate(filepath.Join(file, "GOQUE"), 0); err != nil {
+		t.Fatal(err)
+	}
+	// Both attempts should reach the empty type file, not fail on the lock.
+	for i := 0; i < 2; i++ {
+		if _, err := OpenPrefixQueue(file); err != io.EOF {
+			t.Fatalf("attempt %d: got %v, want EOF", i+1, err)
+		}
 	}
 }
 

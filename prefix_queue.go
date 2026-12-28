@@ -58,10 +58,12 @@ func OpenPrefixQueue(dataDir string) (*PrefixQueue, error) {
 
 	// Check if this Goque type can open the requested data directory.
 	ok, err := checkGoqueType(dataDir, goquePrefixQueue)
-	if err != nil {
-		return nil, err
-	}
-	if !ok {
+	if err != nil || !ok {
+		// The queue is not open yet, so Close would leave the database locked.
+		pq.db.Close()
+		if err != nil {
+			return nil, err
+		}
 		return nil, ErrIncompatibleType
 	}
 
